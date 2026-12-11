@@ -1,4 +1,5 @@
 import { SEED_CLUB_LOGOS } from '../data/seedClubLogos';
+import { uploadImageFromDataUrl } from '../lib/dataService';
 import { isLocalSandboxActive } from '../lib/localSandbox';
 import {
   ClubLogoRecord,
@@ -69,6 +70,14 @@ export async function extractPosterFromSource(
   const imageDims = `${compressed.width}×${compressed.height}px`;
   let resolvedPosterUrl = options?.fixedPosterUrl ?? '';
 
+  if (shouldUpload) {
+    resolvedPosterUrl = await uploadImageFromDataUrl(
+      compressed.dataUrl,
+      compressed.mimeType,
+      'posters'
+    );
+  }
+
   const fallbackTesseract = async (
     reason?: string
   ): Promise<PosterExtractionPipelineResult> => {
@@ -112,7 +121,7 @@ export async function extractPosterFromSource(
   };
 
   try {
-    const extractPromise = fetch('/api/extract-poster', {
+    const extractRes = await fetch('/api/extract-poster', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -123,26 +132,6 @@ export async function extractPosterFromSource(
         logoReferences,
       }),
     });
-
-    const uploadPromise = shouldUpload
-      ? fetch('/api/upload-image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: compressed.dataUrl,
-            mimeType: compressed.mimeType,
-          }),
-        }).catch(() => null)
-      : Promise.resolve(null);
-
-    const [extractRes, uploadRes] = await Promise.all([extractPromise, uploadPromise]);
-
-    if (uploadRes && uploadRes.ok) {
-      const upJson = await uploadRes.json();
-      if (upJson.url) {
-        resolvedPosterUrl = upJson.url;
-      }
-    }
 
     if (!extractRes.ok) {
       const errJson = await extractRes.json().catch(() => ({}));

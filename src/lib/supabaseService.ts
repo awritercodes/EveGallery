@@ -28,6 +28,46 @@ export function getSupabaseClient(): SupabaseClient {
   return cachedClient;
 }
 
+export async function uploadImageToSupabaseStorage(
+  file: File,
+  folder: 'posters' | 'memories' | 'logos' = 'memories'
+): Promise<string> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase image storage is not configured for this deployment.');
+  }
+
+  const extensionsByType: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  };
+  const ext = extensionsByType[file.type];
+  if (!ext) {
+    throw new Error('Unsupported image format. Please upload a PNG, JPEG, or WebP image.');
+  }
+
+  const filePath = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 10)}.${ext}`;
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.storage
+    .from('evegallery-media')
+    .upload(filePath, file, {
+      contentType: file.type,
+      upsert: false,
+    });
+
+  if (error) {
+    if (/invalid (?:jwt|token|api key)/i.test(error.message)) {
+      throw new Error(
+        `Supabase rejected the API key or saved login token (${error.message}). Verify that VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY belong to the same project, redeploy after changing them, and sign in again.`
+      );
+    }
+    throw new Error(`Supabase Storage upload failed: ${error.message}`);
+  }
+
+  const { data } = supabase.storage.from('evegallery-media').getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
 function parseFeeMeta(fee: string): {
   fee_display: string;
   fee_type: 'free' | 'paid' | 'unspecified';

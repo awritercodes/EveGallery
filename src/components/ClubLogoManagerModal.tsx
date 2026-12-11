@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ClubLogoRecord } from '../types/evegallery';
 import { compressImageMax1200 } from '../utils/imageCompress';
+import { uploadImageFromDataUrl } from '../lib/dataService';
 import {
   MAX_SVG_MARKUP_CHARS,
   resolveClubLogoSrc,
@@ -136,31 +137,13 @@ export const ClubLogoManagerModal: React.FC<ClubLogoManagerModalProps> = ({
           );
           if (!svgDataUrl) throw svgErr;
           const compressed = await compressImageMax1200(svgDataUrl, 256, 0.92);
-          try {
-            const upRes = await fetch('/api/upload-image', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                imageBase64: compressed.dataUrl,
-                mimeType: compressed.mimeType,
-              }),
-            });
-            if (upRes.ok) {
-              const upJson = await upRes.json();
-              if (upJson?.url) {
-                setLogoUrl(upJson.url);
-                setSvgMarkup('');
-                setArtworkMode('url');
-                setStatusMessage('Large SVG converted to compact emblem image.');
-                return;
-              }
-            }
-          } catch {
-            // Offline fallback below
-          }
-          setLogoUrl(compressed.dataUrl);
+          setLogoUrl(
+            await uploadImageFromDataUrl(compressed.dataUrl, compressed.mimeType, 'logos')
+          );
           setSvgMarkup('');
           setArtworkMode('url');
+          setStatusMessage('Large SVG converted to compact emblem image.');
+          return;
         }
         return;
       }
@@ -170,31 +153,12 @@ export const ClubLogoManagerModal: React.FC<ClubLogoManagerModalProps> = ({
       }
 
       const compressed = await compressImageMax1200(file, 256, 0.9);
-      try {
-        const upRes = await fetch('/api/upload-image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: compressed.dataUrl,
-            mimeType: compressed.mimeType,
-          }),
-        });
-        if (upRes.ok) {
-          const upJson = await upRes.json();
-          if (upJson?.url) {
-            setLogoUrl(upJson.url);
-            setSvgMarkup('');
-            setArtworkMode('url');
-            setStatusMessage('Logo image uploaded and compressed.');
-            return;
-          }
-        }
-      } catch {
-        // Fallback below if local upload endpoint unreachable
-      }
-      setLogoUrl(compressed.dataUrl);
+      setLogoUrl(
+        await uploadImageFromDataUrl(compressed.dataUrl, compressed.mimeType, 'logos')
+      );
       setSvgMarkup('');
       setArtworkMode('url');
+      setStatusMessage('Logo image uploaded and compressed.');
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Unable to load logo artwork file.'

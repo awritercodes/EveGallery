@@ -26,6 +26,45 @@ import * as fsService from './firestoreService';
 import * as sandbox from './localSandbox';
 import * as sbService from './supabaseService';
 
+export async function uploadImageFromDataUrl(
+  imageDataUrl: string,
+  mimeType: string,
+  folder: 'posters' | 'memories' | 'logos'
+): Promise<string> {
+  if (sbService.isSupabaseConfigured) {
+    const response = await fetch(imageDataUrl);
+    if (!response.ok) {
+      throw new Error('Could not prepare the image for Supabase Storage.');
+    }
+    const blob = await response.blob();
+    const extension =
+      mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    const file = new File([blob], `upload.${extension}`, { type: mimeType });
+    return sbService.uploadImageToSupabaseStorage(file, folder);
+  }
+
+  const response = await fetch('/api/upload-image', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageBase64: imageDataUrl, mimeType }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    const details =
+      result && typeof result.error === 'string' ? result.error : `HTTP ${response.status}`;
+    if (response.status === 404) {
+      throw new Error(
+        'The image upload endpoint is unavailable. Configure Supabase Storage for static hosting, or deploy the Express server.'
+      );
+    }
+    throw new Error(`Image upload failed: ${details}`);
+  }
+  if (!result || typeof result.url !== 'string' || !result.url) {
+    throw new Error('The image upload endpoint returned no image URL.');
+  }
+  return result.url;
+}
+
 function requireFirebaseAuth() {
   if (!auth) {
     throw new Error(

@@ -7,6 +7,7 @@ import {
   MemoryItem,
   MemoryVisibility,
 } from '../types/evegallery';
+import { uploadImageFromDataUrl } from '../lib/dataService';
 import { compressImageMax1200 } from '../utils/imageCompress';
 
 interface MemoryModalProps {
@@ -121,18 +122,7 @@ export const MemoryModal: React.FC<MemoryModalProps> = ({
       for (const file of files) {
         if (!file.type.startsWith('image/')) continue;
         const { dataUrl, mimeType } = await compressImageMax1200(file, 1200);
-        const res = await fetch('/api/upload-image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64: dataUrl, mimeType }),
-        });
-        const json = await res.json();
-        if (!res.ok) {
-          throw new Error(json.error || 'Failed to upload photo.');
-        }
-        if (json.url) {
-          uploaded.push(String(json.url));
-        }
+        uploaded.push(await uploadImageFromDataUrl(dataUrl, mimeType, 'memories'));
       }
       setPhotoUrls((prev) => [...prev, ...uploaded].slice(0, 10));
     } catch (err) {

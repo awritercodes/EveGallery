@@ -21,6 +21,7 @@ import {
 import { findDuplicateEvents } from '../utils/duplicateCheck';
 import { formatFeePill } from '../utils/eventUtils';
 import { compressImageMax1200 } from '../utils/imageCompress';
+import { uploadImageFromDataUrl } from '../lib/dataService';
 import { extractPosterFromSource } from '../utils/posterExtractor';
 
 interface AdminBulkUploadPanelProps {
@@ -153,23 +154,11 @@ export const AdminBulkUploadPanel: React.FC<AdminBulkUploadPanelProps> = ({
     });
     try {
       const compressed = await compressImageMax1200(file, 1200, 0.85);
-      let uploadedUrl = compressed.dataUrl;
-      try {
-        const upRes = await fetch('/api/upload-image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: compressed.dataUrl,
-            mimeType: compressed.mimeType,
-          }),
-        });
-        if (upRes.ok) {
-          const upJson = await upRes.json();
-          if (upJson?.url) uploadedUrl = upJson.url;
-        }
-      } catch {
-        // Offline fallback keeps compressed data URL
-      }
+      const uploadedUrl = await uploadImageFromDataUrl(
+        compressed.dataUrl,
+        compressed.mimeType,
+        'posters'
+      );
 
       updateItem(queueId, {
         status: 'ready',

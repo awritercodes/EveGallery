@@ -31,6 +31,7 @@ import {
 import { findDuplicateEvents } from '../utils/duplicateCheck';
 import { formatFeePill } from '../utils/eventUtils';
 import { compressImageMax1200 } from '../utils/imageCompress';
+import { uploadImageFromDataUrl } from '../lib/dataService';
 import { runTesseractPosterOcr } from '../utils/ocrFallback';
 import {
   extractPosterFromSource,
@@ -364,26 +365,9 @@ export const UploadPosterModal: React.FC<UploadPosterModalProps> = ({
       setPreviewSrc(compressed.dataUrl);
       setImageDims(`${compressed.width}×${compressed.height}px`);
 
-      try {
-        const upRes = await fetch('/api/upload-image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: compressed.dataUrl,
-            mimeType: compressed.mimeType,
-          }),
-        });
-        if (upRes.ok) {
-          const upJson = await upRes.json();
-          if (upJson?.url) {
-            setPosterUrl(upJson.url);
-            return;
-          }
-        }
-      } catch {
-        // Fallback below if /api/upload-image is unavailable offline
-      }
-      setPosterUrl(compressed.dataUrl);
+      setPosterUrl(
+        await uploadImageFromDataUrl(compressed.dataUrl, compressed.mimeType, 'posters')
+      );
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Failed to attach poster image.'
