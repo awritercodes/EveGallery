@@ -1,0 +1,17 @@
+# GEMINI_API_KEY: Required for Gemini AI API calls.
+# AI Studio automatically injects this at runtime from user secrets.
+# Users configure this via the Secrets panel in the AI Studio UI.
+GEMINI_API_KEY="MY_GEMINI_API_KEY"
+
+# APP_URL: The URL where this applet is hosted.
+# AI Studio automatically injects this at runtime with the Cloud Run service URL.
+# Used for self-referential links, OAuth callbacks, and API endpoints.
+APP_URL="MY_APP_URL"
+
+# Optional $0 Supabase Persistence (when connecting your own Supabase project + supabase_schema.sql):
+# Leave blank to run seamlessly on the provisioned backend (or Local Sandbox Mode on localhost).
+VITE_SUPABASE_URL=""
+VITE_SUPABASE_ANON_KEY=""
+
+# Strictly keep unset or "false" in production builds.
+VITE_LOCAL_SANDBOX="false"

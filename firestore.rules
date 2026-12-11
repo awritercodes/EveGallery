@@ -1,0 +1,387 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'lets.get.rusty.3@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          'role' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'superadmin'
+        )
+      );
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidEventType(val) {
+      return val is string && val in ['Hackathon', 'Seminar', 'Workshop', 'Competition', 'Cultural', 'Other'];
+    }
+
+    function isValidMode(val) {
+      return val is string && val in ['In-Person', 'Online'];
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidEventStatus(val) {
+      return val is string && val in ['approved', 'pending_approval', 'rejected'];
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+        'title', 'organizingClub', 'eventType', 'mode', 'date', 'time', 'fee', 'status', 'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'organizingClub', 'eventType', 'mode', 'date', 'endDate', 'time',
+        'registrationDeadline', 'fee', 'venue', 'registerUrl', 'guidelinesUrl',
+        'posterUrl', 'description', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+      data.organizingClub is string && data.organizingClub.size() >= 2 && data.organizingClub.size() <= 100 &&
+      isValidEventType(data.eventType) &&
+      isValidMode(data.mode) &&
+      isValidDateStr(data.date) &&
+      (!('endDate' in data) || data.endDate == '' || isValidDateStr(data.endDate)) &&
+      data.time is string && data.time.size() >= 1 && data.time.size() <= 60 &&
+      isValidOptionalString(data, 'registrationDeadline', 20) &&
+      data.fee is string && data.fee.size() >= 1 && data.fee.size() <= 40 &&
+      isValidOptionalString(data, 'venue', 140) &&
+      isValidOptionalString(data, 'registerUrl', 500) &&
+      isValidOptionalString(data, 'guidelinesUrl', 500) &&
+      isValidOptionalString(data, 'posterUrl', 500) &&
+      isValidOptionalString(data, 'description', 1200) &&
+      isValidOptionalString(data, 'notes', 2500) &&
+      isValidEventStatus(data.status) &&
+      data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidEventTracking(data, eventId) {
+      return data.keys().hasAll(['eventId', 'registered', 'attended', 'updatedBy', 'updatedAt']) &&
+      data.keys().hasOnly(['eventId', 'registered', 'attended', 'notes', 'updatedBy', 'updatedAt']) &&
+      data.eventId == eventId &&
+      isValidId(data.eventId) &&
+      data.registered is bool &&
+      data.attended is bool &&
+      isValidOptionalString(data, 'notes', 500) &&
+      data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 128 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserTracking(data) {
+      return data.keys().hasAll(['eventId', 'registered', 'attended', 'updatedBy', 'updatedAt']) &&
+      data.keys().hasOnly(['eventId', 'registered', 'attended', 'notes', 'updatedBy', 'updatedAt']) &&
+      isValidId(data.eventId) &&
+      data.registered is bool &&
+      data.attended is bool &&
+      isValidOptionalString(data, 'notes', 500) &&
+      data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 128 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidMemory(data) {
+      return data.keys().hasAll([
+        'eventTitle', 'organizingClub', 'eventType', 'eventDate', 'caption', 'imageUrl', 'visibility', 'createdBy', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'eventId', 'eventTitle', 'organizingClub', 'eventType', 'eventDate', 'caption',
+        'imageUrl', 'imageUrls', 'visibility', 'highlightMetric', 'photographer', 'createdBy', 'createdAt'
+      ]) &&
+      isValidOptionalString(data, 'eventId', 128) &&
+      data.eventTitle is string && data.eventTitle.size() >= 2 && data.eventTitle.size() <= 140 &&
+      data.organizingClub is string && data.organizingClub.size() >= 2 && data.organizingClub.size() <= 100 &&
+      isValidEventType(data.eventType) &&
+      data.eventDate is string && data.eventDate.size() >= 2 && data.eventDate.size() <= 40 &&
+      data.caption is string && data.caption.size() >= 2 && data.caption.size() <= 2000 &&
+      data.imageUrl is string && data.imageUrl.size() >= 2 && data.imageUrl.size() <= 500 &&
+      (!('imageUrls' in data) || (data.imageUrls is list && data.imageUrls.size() <= 10 && (data.imageUrls.size() == 0 || (data.imageUrls[0] is string && data.imageUrls[0].size() <= 500)))) &&
+      data.visibility is string && data.visibility in ['public', 'private'] &&
+      isValidOptionalString(data, 'highlightMetric', 100) &&
+      isValidOptionalString(data, 'photographer', 100) &&
+      data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'addedBy', 'createdAt']) &&
+      data.keys().hasOnly(['email', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+      data.role is string && data.role in ['admin', 'superadmin'] &&
+      isValidOptionalString(data, 'displayName', 100) &&
+      data.addedBy is string && data.addedBy.size() > 0 && data.addedBy.size() <= 128 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidClubLogo(data) {
+      return data.keys().hasAll([
+        'clubName', 'aliases', 'visualDescription', 'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'clubName', 'aliases', 'svgMarkup', 'logoUrl', 'visualDescription',
+        'isPreconfigured', 'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      data.clubName is string && data.clubName.size() >= 2 && data.clubName.size() <= 100 &&
+      data.aliases is list && data.aliases.size() <= 15 &&
+      (data.aliases.size() == 0 || (data.aliases[0] is string && data.aliases[0].size() <= 60)) &&
+      isValidOptionalString(data, 'svgMarkup', 12000) &&
+      isValidOptionalString(data, 'logoUrl', 500) &&
+      (('svgMarkup' in data && data.svgMarkup.size() > 0) || ('logoUrl' in data && data.logoUrl.size() > 0)) &&
+      data.visualDescription is string && data.visualDescription.size() <= 500 &&
+      (!('isPreconfigured' in data) || data.isPreconfigured is bool) &&
+      data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAppMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededBy', 'seededAt']) &&
+      data.keys().hasOnly(['seeded', 'seededBy', 'seededAt']) &&
+      data.seeded is bool &&
+      data.seededBy is string && data.seededBy.size() > 0 && data.seededBy.size() <= 128 &&
+      data.seededAt is timestamp;
+    }
+
+    // Events catalog with 3-tier moderation & Superadmin destructive power
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && (
+        existing().status == 'approved' ||
+        isAdmin() ||
+        (isSignedIn() && existing().createdBy == request.auth.uid)
+      );
+      allow list: if resource.data.status == 'approved' ||
+        isAdmin() ||
+        (isSignedIn() && resource.data.createdBy == request.auth.uid);
+
+      allow create: if isValidId(eventId) &&
+        isValidEvent(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().status in ['approved', 'pending_approval']
+          ) ||
+          (
+            incoming().status == 'pending_approval' &&
+            (isSignedIn() ? incoming().createdBy == request.auth.uid : incoming().createdBy == 'public_visitor')
+          )
+        );
+
+      allow update: if isValidId(eventId) &&
+        isSignedIn() &&
+        isValidEvent(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().createdBy == request.auth.uid &&
+            existing().status == 'pending_approval' &&
+            incoming().status == 'pending_approval' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'organizingClub', 'eventType', 'mode', 'date', 'endDate', 'time',
+              'registrationDeadline', 'fee', 'venue', 'registerUrl', 'guidelinesUrl',
+              'posterUrl', 'description', 'notes', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(eventId) &&
+        (
+          isSuperAdmin() ||
+          (
+            isSignedIn() &&
+            existing().createdBy == request.auth.uid &&
+            existing().status == 'pending_approval'
+          )
+        );
+    }
+
+    // Legacy admin tracking collection
+    match /eventTracking/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(eventId) &&
+        isAdmin() &&
+        exists(/databases/$(database)/documents/events/$(eventId)) &&
+        isValidEventTracking(incoming(), eventId) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(eventId) &&
+        isAdmin() &&
+        isValidEventTracking(incoming(), eventId) &&
+        incoming().eventId == existing().eventId &&
+        incoming().updatedBy == existing().updatedBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['registered', 'attended', 'notes', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isValidId(eventId) && isSuperAdmin();
+    }
+
+    // Owner-isolated personal tracking for signed-in users, admins, and superadmins
+    match /userTracking/{trackingId} {
+      allow get: if isValidId(trackingId) && isSignedIn() && existing().updatedBy == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.updatedBy == request.auth.uid;
+
+      allow create: if isValidId(trackingId) &&
+        isSignedIn() &&
+        trackingId == (request.auth.uid + '_' + incoming().eventId) &&
+        exists(/databases/$(database)/documents/events/$(incoming().eventId)) &&
+        isValidUserTracking(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(trackingId) &&
+        isSignedIn() &&
+        existing().updatedBy == request.auth.uid &&
+        isValidUserTracking(incoming()) &&
+        incoming().eventId == existing().eventId &&
+        incoming().updatedBy == existing().updatedBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['registered', 'attended', 'notes', 'updatedAt']);
+
+      allow delete: if isValidId(trackingId) &&
+        (isSuperAdmin() || (isSignedIn() && existing().updatedBy == request.auth.uid));
+    }
+
+    // Hall of Memories archive with public/private visibility & Superadmin delete authority
+    match /memories/{memoryId} {
+      allow get: if isValidId(memoryId) && (existing().visibility == 'public' || isAdmin());
+      allow list: if resource.data.visibility == 'public' || isAdmin();
+
+      allow create: if isValidId(memoryId) &&
+        isAdmin() &&
+        isValidMemory(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(memoryId) &&
+        isAdmin() &&
+        isValidMemory(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'eventId', 'eventTitle', 'organizingClub', 'eventType', 'eventDate',
+          'caption', 'imageUrl', 'imageUrls', 'visibility', 'highlightMetric', 'photographer'
+        ]);
+
+      allow delete: if isValidId(memoryId) && isSuperAdmin();
+    }
+
+    // Club Logo directory for poster club recognition & differentiation
+    match /clubLogos/{logoId} {
+      allow get: if isValidId(logoId);
+      allow list: if resource.data.clubName is string && resource.data.clubName.size() >= 2;
+
+      allow create: if isValidId(logoId) &&
+        isVerified() &&
+        isValidClubLogo(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || !('isPreconfigured' in incoming()) || incoming().isPreconfigured == false);
+
+      allow update: if isValidId(logoId) &&
+        isVerified() &&
+        isValidClubLogo(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().createdBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'clubName', 'aliases', 'svgMarkup', 'logoUrl', 'visualDescription', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(logoId) &&
+        (isAdmin() || (isVerified() && existing().createdBy == request.auth.uid));
+    }
+
+    // Admin & Superadmin allowlist managed exclusively by Superadmins
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isSuperAdmin() &&
+        isValidAdminUser(incoming()) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isSuperAdmin() &&
+        isValidAdminUser(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'addedBy']);
+
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // Seed sentinel
+    match /meta/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+
+      allow create: if isValidId(docId) &&
+        isAdmin() &&
+        isValidAppMeta(incoming()) &&
+        incoming().seededBy == request.auth.uid &&
+        incoming().seededAt == request.time;
+
+      allow update: if isValidId(docId) &&
+        isAdmin() &&
+        isValidAppMeta(incoming()) &&
+        incoming().seededBy == request.auth.uid &&
+        incoming().seededAt == request.time;
+
+      allow delete: if isSuperAdmin();
+    }
+  }
+}

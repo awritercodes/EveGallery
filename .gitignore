@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.evegallery-mobile-sync.json
+
+firebase-*
+security_*
+docs
+package-lock.json

@@ -1,0 +1,6 @@
+{
+  "name": "EVEGALLERY",
+  "description": "A college event tracking and archival platform — all campus events at a glance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
