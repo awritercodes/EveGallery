@@ -355,24 +355,28 @@ export async function purgeSupabaseRejectedEvents(): Promise<void> {
 
 export async function clearSupabaseArchive(): Promise<void> {
   const supabase = getSupabaseClient();
-  const dummyUuid = '00000000-0000-0000-0000-000000000000';
-  const { error: trackErr } = await supabase
-    .from('user_event_tracking')
-    .delete()
-    .neq('id', dummyUuid);
-  if (trackErr) throw new Error(trackErr.message);
+  let error;
+  try {
+    ({ error } = await supabase.rpc('clear_evegallery_archive'));
+  } catch (cause) {
+    if (cause instanceof TypeError && cause.message === 'Failed to fetch') {
+      throw new Error(
+        'Could not reach Supabase to clear the archive. Check the deployed Supabase URL and network connection.'
+      );
+    }
+    throw cause;
+  }
 
-  const { error: memErr } = await supabase
-    .from('memories')
-    .delete()
-    .neq('id', dummyUuid);
-  if (memErr) throw new Error(memErr.message);
-
-  const { error: evtErr } = await supabase
-    .from('events')
-    .delete()
-    .neq('id', dummyUuid);
-  if (evtErr) throw new Error(evtErr.message);
+  if (!error) return;
+  if (error.code === 'PGRST202' || error.code === '42883') {
+    throw new Error(
+      'The Supabase database is missing the archive-clear function. Run the updated supabase_schema.sql in the Supabase SQL Editor.'
+    );
+  }
+  if (error.code === '42501') {
+    throw new Error('Supabase refused to clear the archive. Sign in with a Superadmin account.');
+  }
+  throw new Error(`Supabase could not clear the archive: ${error.message}`);
 }
 
 export async function fetchSupabaseTracking(

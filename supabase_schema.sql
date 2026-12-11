@@ -348,3 +348,25 @@ create policy "Creators and admins delete club logos"
   on public.club_logos for delete
   using (public.is_admin() or created_by = auth.uid());
 
+-- Atomically clear archive records after verifying the caller is a Superadmin.
+create or replace function public.clear_evegallery_archive()
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or not public.is_superadmin() then
+    raise exception 'Superadmin access required to clear the archive'
+      using errcode = '42501';
+  end if;
+
+  delete from public.user_event_tracking;
+  delete from public.memories;
+  delete from public.events;
+end;
+$$;
+
+revoke all on function public.clear_evegallery_archive() from public, anon, authenticated;
+grant execute on function public.clear_evegallery_archive() to authenticated;
+

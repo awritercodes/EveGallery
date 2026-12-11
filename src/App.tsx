@@ -316,7 +316,7 @@ function AppContent() {
 
   // Publicly approved events (used in Timeline, Posters, Clubs, Deadlines & Calendar)
   const publicEvents: CampusEvent[] = useMemo(() => {
-    if (publicBackendEvents.length > 0 || isSeeded) {
+    if (activeProvider === 'supabase' || publicBackendEvents.length > 0 || isSeeded) {
       return publicBackendEvents.filter((e) => e.status === 'approved');
     }
     return SEED_EVENTS.map((evt, idx) => ({
@@ -330,7 +330,7 @@ function AppContent() {
 
   // All events for Admin (includes pending_approval + approved + rejected)
   const adminEvents: CampusEvent[] = useMemo(() => {
-    if (adminBackendEvents.length > 0 || isSeeded) {
+    if (activeProvider === 'supabase' || adminBackendEvents.length > 0 || isSeeded) {
       return adminBackendEvents;
     }
     return publicEvents;
@@ -339,7 +339,7 @@ function AppContent() {
   // Memories: Admin sees all (public + private drafts); members/visitors see only public
   const memories: MemoryItem[] = useMemo(() => {
     if (isAdmin) {
-      if (adminBackendMemories.length > 0 || isSeeded) {
+      if (activeProvider === 'supabase' || adminBackendMemories.length > 0 || isSeeded) {
         return adminBackendMemories;
       }
       return SEED_MEMORIES.map((mem, idx) => ({
@@ -350,7 +350,7 @@ function AppContent() {
       }));
     }
 
-    if (publicBackendMemories.length > 0 || isSeeded) {
+    if (activeProvider === 'supabase' || publicBackendMemories.length > 0 || isSeeded) {
       return publicBackendMemories.filter((m) => m.visibility !== 'private');
     }
     return SEED_MEMORIES.filter((m) => m.visibility !== 'private').map((mem, idx) => ({
