@@ -185,7 +185,8 @@ export async function signInWithGoogle(): Promise<void> {
     return;
   }
   if (sbService.isSupabaseConfigured) {
-    throw new Error('Google OAuth is not configured for the custom Supabase URL.');
+    await sbService.signInSupabaseWithGoogle();
+    return;
   }
   await signInWithPopup(requireFirebaseAuth(), googleProvider);
 }

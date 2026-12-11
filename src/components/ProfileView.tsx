@@ -494,10 +494,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           </form>
 
-          {authProvider === 'firebase' && (
+          {authProvider !== 'sandbox' && (
             <div className="pt-4 border-t border-[#262630] space-y-3">
               <p className="text-[11px] text-center text-[#71717A]">
-                Or continue instantly with Google Sign-In
+                Or continue instantly with Google
               </p>
               <button
                 type="button"
@@ -506,7 +506,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full inline-flex items-center justify-center gap-2 h-11 text-sm font-semibold text-[#F4F4F6] bg-[#1C1C24] border border-[#262630] hover:border-[#F59E0B] rounded-full transition-colors disabled:opacity-50"
               >
                 <LogIn className="w-4 h-4 text-[#F59E0B]" />
-                <span>Continue with Google</span>
+                <span>
+                  {authMode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}
+                </span>
               </button>
             </div>
           )}

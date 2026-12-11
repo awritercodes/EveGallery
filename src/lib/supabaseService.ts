@@ -212,9 +212,21 @@ export async function signUpSupabaseEmail(
     email,
     password,
     options: {
+      emailRedirectTo: new URL('/profile', window.location.origin).toString(),
       data: {
         full_name: displayName?.trim() || '',
       },
+    },
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function signInSupabaseWithGoogle(): Promise<void> {
+  const supabase = getSupabaseClient();
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: new URL('/profile', window.location.origin).toString(),
     },
   });
   if (error) throw new Error(error.message);
