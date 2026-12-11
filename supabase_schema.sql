@@ -1,5 +1,6 @@
 -- EveGallery Supabase PostgreSQL Schema ($0 Free Tier & 3-Tier RBAC Expansion)
--- Run this script once in the Supabase SQL Editor (https://supabase.com/dashboard).
+-- Run this script in the Supabase SQL Editor (https://supabase.com/dashboard).
+-- Re-run it when applying schema updates to an existing project.
 
 -- Extensions
 create extension if not exists "pgcrypto";
@@ -361,9 +362,9 @@ begin
       using errcode = '42501';
   end if;
 
-  delete from public.user_event_tracking;
-  delete from public.memories;
-  delete from public.events;
+  delete from public.user_event_tracking where id is not null;
+  delete from public.memories where id is not null;
+  delete from public.events where id is not null;
 end;
 $$;
 

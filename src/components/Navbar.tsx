@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { OptionalTabKey, ViewTab } from '../types/evegallery';
+import { getPathForTab } from '../lib/appRoutes';
 import { EveGalleryEmblem } from './EveGalleryLogo';
 
 interface NavbarProps {
@@ -145,7 +146,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const isMoreActive = mobileMoreTabs.some((t) => t.id === activeTab);
 
-  const handleMobileTabSelect = (tab: ViewTab) => {
+  const handleTabLinkClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    tab: ViewTab
+  ) => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
     setMoreSheetOpen(false);
     onTabChange(tab);
   };
@@ -162,9 +177,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       <header className="sticky top-0 z-40 backdrop-blur-md bg-[#0A0A0C]/85 border-b border-[#262630]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-3 md:gap-4">
           {/* Zone 1: Geometric SVG Emblem + CamelCase EveGallery Wordmark */}
-          <button
-            type="button"
-            onClick={() => onTabChange('timeline')}
+          <a
+            href={getPathForTab('timeline')}
+            onClick={(event) => handleTabLinkClick(event, 'timeline')}
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F43F5E] rounded-full min-h-[44px] py-1 px-1"
             aria-label="EveGallery Home"
           >
@@ -172,7 +187,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="font-mona text-lg sm:text-[22px] font-bold tracking-[-0.02em] text-[#F4F4F6]">
               EveGallery
             </span>
-          </button>
+          </a>
 
           {/* Zone 2: Center Navigation Tabs (Desktop >= 768px) */}
           <nav
@@ -182,10 +197,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             {enabledTabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
-                <button
+                <a
                   key={tab.id}
-                  type="button"
-                  onClick={() => onTabChange(tab.id)}
+                  href={getPathForTab(tab.id)}
+                  onClick={(event) => handleTabLinkClick(event, tab.id)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`inline-flex items-center gap-1.5 px-2.5 lg:px-3.5 py-1.5 text-xs lg:text-sm font-medium rounded-full whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
                     isActive
@@ -199,7 +214,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       {urgentDeadlineCount}
                     </span>
                   )}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -228,10 +243,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           const isActive = activeTab === tab.id;
           const Icon = tab.Icon;
           return (
-            <button
+            <a
               key={tab.id}
-              type="button"
-              onClick={() => handleMobileTabSelect(tab.id)}
+              href={getPathForTab(tab.id)}
+              onClick={(event) => handleTabLinkClick(event, tab.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`relative min-h-[44px] min-w-[44px] h-full flex flex-col items-center justify-center gap-1 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
                 isActive
@@ -257,7 +272,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 {tab.mobileLabel}
               </span>
-            </button>
+            </a>
           );
         })}
 
@@ -320,10 +335,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 const Icon = item.Icon;
                 const isActive = activeTab === item.id;
                 return (
-                  <button
+                  <a
                     key={item.id}
-                    type="button"
-                    onClick={() => handleMobileTabSelect(item.id)}
+                    href={getPathForTab(item.id)}
+                    onClick={(event) => handleTabLinkClick(event, item.id)}
                     className={`w-full min-h-[56px] p-3.5 rounded-2xl border flex items-center gap-3.5 text-left transition-colors ${
                       isActive
                         ? 'bg-[#1B1822] border-[#F43F5E]/60 text-[#F4F4F6]'
@@ -347,7 +362,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         {item.subtitle}
                       </div>
                     </div>
-                  </button>
+                  </a>
                 );
               })}
             </div>

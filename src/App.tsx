@@ -14,6 +14,7 @@ import { SettingsView } from './components/SettingsView';
 import { TimelineView } from './components/TimelineView';
 import { UploadPosterModal } from './components/UploadPosterModal';
 import { SEED_EVENTS, SEED_MEMORIES } from './data/seedData';
+import { getPathForTab, resolveAppRoute } from './lib/appRoutes';
 import { LocalSandboxProvider } from './lib/localSandbox';
 import {
   activeProvider,
@@ -93,16 +94,7 @@ const DEFAULT_OG_DESCRIPTION =
 
 function extractEventIdFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
-  const pathMatch = window.location.pathname.match(/^\/event\/([^/]+)\/?$/);
-  if (pathMatch?.[1]) {
-    try {
-      return decodeURIComponent(pathMatch[1]);
-    } catch {
-      return pathMatch[1];
-    }
-  }
-  const paramId = new URLSearchParams(window.location.search).get('event');
-  return paramId ? paramId.trim() : null;
+  return resolveAppRoute(window.location.pathname, window.location.search).eventId;
 }
 
 function setMetaContent(selector: string, content: string): void {
@@ -121,7 +113,12 @@ function isOptionalTabKey(tab: ViewTab): tab is OptionalTabKey {
 }
 
 function AppContent() {
-  const [activeTab, setActiveTab] = useState<ViewTab>('timeline');
+  const [route, setRoute] = useState<ReturnType<typeof resolveAppRoute>>(() =>
+    typeof window === 'undefined'
+      ? { tab: 'timeline', eventId: null, isNotFound: false }
+      : resolveAppRoute(window.location.pathname, window.location.search)
+  );
+  const activeTab = route.tab;
 
   // Auth & RBAC state
   const [user, setUser] = useState<AppUser | null>(null);
@@ -173,6 +170,18 @@ function AppContent() {
   const [logoManagerOpen, setLogoManagerOpen] = useState(false);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
+  const navigateToTab = useCallback((tab: ViewTab, replace = false) => {
+    const path = getPathForTab(tab);
+    if (replace) {
+      window.history.replaceState(null, '', path);
+    } else if (window.location.pathname !== path || window.location.search) {
+      window.history.pushState(null, '', path);
+    }
+    setRoute({ tab, eventId: null, isNotFound: false });
+    setSelectedEvent(null);
+    setPendingDeepLinkId(null);
+  }, []);
+
   const handleTimezoneChange = (nextTz: string) => {
     setTimezone(nextTz);
     setZonedNow(getNowInTimezone(nextTz));
@@ -197,7 +206,7 @@ function AppContent() {
       setZonedNow(getNowInTimezone(nextPrefs.defaultTimezone));
     }
     if (isOptionalTabKey(activeTab) && !nextPrefs.visibleTabs[activeTab]) {
-      setActiveTab('timeline');
+      navigateToTab('timeline', true);
     }
   };
 
@@ -244,9 +253,15 @@ function AppContent() {
   // Ensure hidden optional tab redirects safely if settings update
   useEffect(() => {
     if (isOptionalTabKey(activeTab) && !userSettings.visibleTabs[activeTab]) {
-      setActiveTab('timeline');
+      navigateToTab('timeline', true);
     }
-  }, [activeTab, userSettings.visibleTabs]);
+  }, [activeTab, navigateToTab, userSettings.visibleTabs]);
+
+  useEffect(() => {
+    if (route.isNotFound) {
+      navigateToTab('timeline', true);
+    }
+  }, [navigateToTab, route.isNotFound]);
 
   const loadPublicArchive = useCallback(async () => {
     setLoading(true);
@@ -369,26 +384,39 @@ function AppContent() {
   }, [publicEvents, zonedNow.dateStr]);
 
   const openEventWithShareUrl = useCallback((evt: CampusEvent) => {
-    setSelectedEvent(evt);
-    if (typeof window !== 'undefined') {
-      const targetPath = `/event/${encodeURIComponent(evt.id)}`;
-      if (window.location.pathname !== targetPath) {
-        window.history.pushState(null, '', targetPath);
-      }
+    const targetPath = `/event/${encodeURIComponent(evt.id)}`;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(
+        {
+          evegalleryEventDetail: true,
+          backgroundPath: getPathForTab(route.tab),
+        },
+        '',
+        targetPath
+      );
     }
-  }, []);
+    setRoute({ tab: route.tab, eventId: evt.id, isNotFound: false });
+    setPendingDeepLinkId(null);
+    setSelectedEvent(evt);
+  }, [route.tab]);
 
   const closeSelectedEvent = useCallback(() => {
-    setSelectedEvent(null);
-    if (typeof window !== 'undefined') {
-      if (
-        window.location.pathname.startsWith('/event/') ||
-        new URLSearchParams(window.location.search).has('event')
-      ) {
-        window.history.pushState(null, '', '/');
-      }
+    const historyState = window.history.state as
+      | { evegalleryEventDetail?: boolean }
+      | null;
+    if (route.eventId && historyState?.evegalleryEventDetail) {
+      window.history.back();
+      return;
     }
-  }, []);
+
+    setSelectedEvent(null);
+    setPendingDeepLinkId(null);
+    if (route.eventId) {
+      const path = getPathForTab(route.tab);
+      window.history.replaceState(null, '', path);
+      setRoute({ tab: route.tab, eventId: null, isNotFound: false });
+    }
+  }, [route]);
 
   // Resolve initial /event/:id deep links once archive loads
   useEffect(() => {
@@ -401,20 +429,39 @@ function AppContent() {
     }
   }, [pendingDeepLinkId, publicEvents, adminEvents, isAdmin]);
 
-  // Listen to browser back/forward on shareable /event/:id URLs
+  // Keep the active view and event detail modal synchronized with browser history.
   useEffect(() => {
     const onPopState = () => {
-      const id = extractEventIdFromUrl();
-      if (!id) {
+      const nextRoute = resolveAppRoute(
+        window.location.pathname,
+        window.location.search
+      );
+      const historyState = window.history.state as
+        | { evegalleryEventDetail?: boolean; backgroundPath?: unknown }
+        | null;
+      if (
+        nextRoute.eventId &&
+        historyState?.evegalleryEventDetail &&
+        typeof historyState.backgroundPath === 'string'
+      ) {
+        nextRoute.tab = resolveAppRoute(historyState.backgroundPath).tab;
+      }
+
+      setRoute(nextRoute);
+      if (!nextRoute.eventId) {
         setSelectedEvent(null);
+        setPendingDeepLinkId(null);
         return;
       }
+
       const pool = isAdmin ? adminEvents : publicEvents;
-      const found = pool.find((evt) => evt.id === id);
+      const found = pool.find((evt) => evt.id === nextRoute.eventId);
       if (found) {
         setSelectedEvent(found);
+        setPendingDeepLinkId(null);
       } else {
-        setPendingDeepLinkId(id);
+        setSelectedEvent(null);
+        setPendingDeepLinkId(nextRoute.eventId);
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -637,7 +684,7 @@ function AppContent() {
     <div className="min-h-screen bg-[#0A0A0C] text-[#F4F4F5] flex flex-col">
       <Navbar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={navigateToTab}
         visibleTabs={userSettings.visibleTabs ?? getDefaultUserSettings().visibleTabs}
         urgentDeadlineCount={urgentDeadlineCount}
         userDisplayLabel={user?.displayName || user?.email}
@@ -667,7 +714,7 @@ function AppContent() {
             timezone={timezone}
             zonedNow={zonedNow}
             onTimezoneChange={handleTimezoneChange}
-            onOpenDeadlines={() => setActiveTab('deadlines')}
+            onOpenDeadlines={() => navigateToTab('deadlines')}
             onOpenUploadModal={() => {
               setUploadInitialMode('manual');
               setEditingEvent(null);
@@ -759,7 +806,7 @@ function AppContent() {
             settings={userSettings}
             onUpdateSettings={handleUpdateUserSettings}
             onResetSettings={handleResetUserSettings}
-            onGoToProfile={() => setActiveTab('profile')}
+            onGoToProfile={() => navigateToTab('profile')}
           />
         )}
 

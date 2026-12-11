@@ -1,0 +1,13 @@
+{
+  "rewrites": [
+    { "source": "/timeline", "destination": "/index.html" },
+    { "source": "/posters", "destination": "/index.html" },
+    { "source": "/clubs", "destination": "/index.html" },
+    { "source": "/deadlines", "destination": "/index.html" },
+    { "source": "/calendar", "destination": "/index.html" },
+    { "source": "/memories", "destination": "/index.html" },
+    { "source": "/settings", "destination": "/index.html" },
+    { "source": "/profile", "destination": "/index.html" },
+    { "source": "/event/:eventId", "destination": "/index.html" }
+  ]
+}
