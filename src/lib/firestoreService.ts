@@ -27,6 +27,15 @@ import {
 } from '../types/evegallery';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
+function requireFirestore() {
+  if (!db) {
+    throw new Error(
+      'Firebase Firestore is not configured. Configure Supabase or Firebase before writing data.'
+    );
+  }
+  return db;
+}
+
 function trimToMax(val: string | undefined, max: number): string {
   if (!val) return '';
   return val.trim().slice(0, max);
@@ -94,10 +103,11 @@ function mapEventDoc(id: string, data: Record<string, unknown>): CampusEvent {
 }
 
 export async function fetchPublicEvents(): Promise<CampusEvent[]> {
+  if (!db) return [];
   const path = 'events';
   try {
     const q = query(
-      collection(db, path),
+      collection(requireFirestore(), path),
       where('status', '==', 'approved'),
       limit(100)
     );
@@ -111,9 +121,10 @@ export async function fetchPublicEvents(): Promise<CampusEvent[]> {
 }
 
 export async function fetchAllEventsForAdmin(): Promise<CampusEvent[]> {
+  if (!db) return [];
   const path = 'events';
   try {
-    const q = query(collection(db, path), orderBy('date', 'desc'), limit(150));
+    const q = query(collection(requireFirestore(), path), orderBy('date', 'desc'), limit(150));
     const snap = await getDocs(q);
     return snap.docs.map((d) =>
       mapEventDoc(d.id, d.data() as Record<string, unknown>)
@@ -124,10 +135,11 @@ export async function fetchAllEventsForAdmin(): Promise<CampusEvent[]> {
 }
 
 export async function fetchMySubmittedEvents(uid: string): Promise<CampusEvent[]> {
+  if (!db) return [];
   const path = 'events';
   try {
     const q = query(
-      collection(db, path),
+      collection(requireFirestore(), path),
       where('createdBy', '==', uid),
       limit(100)
     );
@@ -149,7 +161,7 @@ export async function createEvent(
   const path = `events/${id}`;
   try {
     const payload = sanitizeEventPayload(input, status);
-    await setDoc(doc(db, 'events', id), {
+    await setDoc(doc(requireFirestore(), 'events', id), {
       ...payload,
       createdBy: uid || 'public_visitor',
       createdAt: serverTimestamp(),
@@ -169,7 +181,7 @@ export async function updateEvent(
   const path = `events/${eventId}`;
   try {
     const payload = sanitizeEventPayload(input, status);
-    await updateDoc(doc(db, 'events', eventId), {
+    await updateDoc(doc(requireFirestore(), 'events', eventId), {
       ...payload,
       updatedAt: serverTimestamp(),
     });
@@ -184,7 +196,7 @@ export async function updateEventModerationStatus(
 ): Promise<void> {
   const path = `events/${eventId}`;
   try {
-    await updateDoc(doc(db, 'events', eventId), {
+    await updateDoc(doc(requireFirestore(), 'events', eventId), {
       status,
       updatedAt: serverTimestamp(),
     });
@@ -196,7 +208,7 @@ export async function updateEventModerationStatus(
 export async function deleteEvent(eventId: string): Promise<void> {
   const path = `events/${eventId}`;
   try {
-    await deleteDoc(doc(db, 'events', eventId));
+    await deleteDoc(doc(requireFirestore(), 'events', eventId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -206,13 +218,13 @@ export async function purgeRejectedEvents(): Promise<void> {
   const path = 'events';
   try {
     const q = query(
-      collection(db, path),
+      collection(requireFirestore(), path),
       where('status', '==', 'rejected'),
       limit(150)
     );
     const snap = await getDocs(q);
     if (snap.empty) return;
-    const batch = writeBatch(db);
+    const batch = writeBatch(requireFirestore());
     snap.docs.forEach((d) => batch.delete(d.ref));
     await batch.commit();
   } catch (error) {
@@ -223,13 +235,13 @@ export async function purgeRejectedEvents(): Promise<void> {
 export async function clearAllEventsAndMemories(): Promise<void> {
   try {
     const [evtSnap, memSnap] = await Promise.all([
-      getDocs(query(collection(db, 'events'), limit(200))),
-      getDocs(query(collection(db, 'memories'), limit(200))),
+      getDocs(query(collection(requireFirestore(), 'events'), limit(200))),
+      getDocs(query(collection(requireFirestore(), 'memories'), limit(200))),
     ]);
-    const batch = writeBatch(db);
+    const batch = writeBatch(requireFirestore());
     evtSnap.docs.forEach((d) => batch.delete(d.ref));
     memSnap.docs.forEach((d) => batch.delete(d.ref));
-    batch.delete(doc(db, 'meta', 'seedState'));
+    batch.delete(doc(requireFirestore(), 'meta', 'seedState'));
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, 'events');
@@ -239,10 +251,11 @@ export async function clearAllEventsAndMemories(): Promise<void> {
 export async function fetchAllTracking(
   uid: string
 ): Promise<Record<string, EventTracking>> {
+  if (!db) return {};
   const path = 'userTracking';
   try {
     const q = query(
-      collection(db, path),
+      collection(requireFirestore(), path),
       where('updatedBy', '==', uid),
       limit(150)
     );
@@ -273,7 +286,7 @@ export async function setEventTrackingFlags(
   const docId = `${uid}_${eventId}`;
   const path = `userTracking/${docId}`;
   try {
-    const ref = doc(db, 'userTracking', docId);
+    const ref = doc(requireFirestore(), 'userTracking', docId);
     const existing = await getDoc(ref);
     const payload: Record<string, unknown> = {
       eventId: trimToMax(eventId, 96),
@@ -327,10 +340,11 @@ function mapMemoryDoc(id: string, data: Record<string, unknown>): MemoryItem {
 }
 
 export async function fetchPublicMemories(): Promise<MemoryItem[]> {
+  if (!db) return [];
   const path = 'memories';
   try {
     const q = query(
-      collection(db, path),
+      collection(requireFirestore(), path),
       where('visibility', '==', 'public'),
       limit(100)
     );
@@ -344,9 +358,10 @@ export async function fetchPublicMemories(): Promise<MemoryItem[]> {
 }
 
 export async function fetchAllMemoriesForAdmin(): Promise<MemoryItem[]> {
+  if (!db) return [];
   const path = 'memories';
   try {
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
+    const q = query(collection(requireFirestore(), path), orderBy('createdAt', 'desc'), limit(100));
     const snap = await getDocs(q);
     return snap.docs.map((d) =>
       mapMemoryDoc(d.id, d.data() as Record<string, unknown>)
@@ -390,7 +405,7 @@ export async function createMemory(
     if (input.highlightMetric) payload.highlightMetric = trimToMax(input.highlightMetric, 100);
     if (input.photographer) payload.photographer = trimToMax(input.photographer, 100);
 
-    await setDoc(doc(db, 'memories', id), payload);
+    await setDoc(doc(requireFirestore(), 'memories', id), payload);
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -428,7 +443,7 @@ export async function updateMemory(
       photographer: input.photographer ? trimToMax(input.photographer, 100) : '',
     };
 
-    await updateDoc(doc(db, 'memories', memoryId), payload);
+    await updateDoc(doc(requireFirestore(), 'memories', memoryId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -437,7 +452,7 @@ export async function updateMemory(
 export async function deleteMemory(memoryId: string): Promise<void> {
   const path = `memories/${memoryId}`;
   try {
-    await deleteDoc(doc(db, 'memories', memoryId));
+    await deleteDoc(doc(requireFirestore(), 'memories', memoryId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -447,7 +462,7 @@ export async function resolveUserAdminRole(
   uid: string
 ): Promise<AdminAssignableRole | null> {
   try {
-    const snap = await getDoc(doc(db, 'admins', uid));
+    const snap = await getDoc(doc(requireFirestore(), 'admins', uid));
     if (!snap.exists()) return null;
     const rawRole = snap.data()?.role;
     return rawRole === 'superadmin' ? 'superadmin' : 'admin';
@@ -457,9 +472,10 @@ export async function resolveUserAdminRole(
 }
 
 export async function fetchAdmins(): Promise<AdminUserRecord[]> {
+  if (!db) return [];
   const path = 'admins';
   try {
-    const q = query(collection(db, path), limit(50));
+    const q = query(collection(requireFirestore(), path), limit(50));
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
@@ -486,7 +502,7 @@ export async function addAdminUser(
   const cleanUid = uid.trim();
   const path = `admins/${cleanUid}`;
   try {
-    await setDoc(doc(db, 'admins', cleanUid), {
+    await setDoc(doc(requireFirestore(), 'admins', cleanUid), {
       email: trimToMax(email, 160),
       role: role === 'superadmin' ? 'superadmin' : 'admin',
       ...(displayName ? { displayName: trimToMax(displayName, 100) } : {}),
@@ -505,7 +521,7 @@ export async function updateAdminUserRole(
   const cleanUid = uid.trim();
   const path = `admins/${cleanUid}`;
   try {
-    await updateDoc(doc(db, 'admins', cleanUid), {
+    await updateDoc(doc(requireFirestore(), 'admins', cleanUid), {
       role: role === 'superadmin' ? 'superadmin' : 'admin',
     });
   } catch (error) {
@@ -516,15 +532,16 @@ export async function updateAdminUserRole(
 export async function removeAdminUser(uid: string): Promise<void> {
   const path = `admins/${uid}`;
   try {
-    await deleteDoc(doc(db, 'admins', uid));
+    await deleteDoc(doc(requireFirestore(), 'admins', uid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
 export async function checkSeedState(): Promise<boolean> {
+  if (!db) return false;
   try {
-    const snap = await getDoc(doc(db, 'meta', 'seedState'));
+    const snap = await getDoc(doc(requireFirestore(), 'meta', 'seedState'));
     return snap.exists() && Boolean(snap.data()?.seeded);
   } catch {
     return false;
@@ -532,18 +549,18 @@ export async function checkSeedState(): Promise<boolean> {
 }
 
 export async function seedStarterArchive(uid: string): Promise<void> {
-  const metaRef = doc(db, 'meta', 'seedState');
+  const metaRef = doc(requireFirestore(), 'meta', 'seedState');
   try {
     const metaSnap = await getDoc(metaRef);
     if (metaSnap.exists() && metaSnap.data()?.seeded) {
       return;
     }
 
-    const batch = writeBatch(db);
+    const batch = writeBatch(requireFirestore());
     SEED_EVENTS.forEach((evt, idx) => {
       const evtId = `seed_evt_${idx + 1}`;
       const payload = sanitizeEventPayload(evt, 'approved');
-      batch.set(doc(db, 'events', evtId), {
+      batch.set(doc(requireFirestore(), 'events', evtId), {
         ...payload,
         createdBy: uid,
         createdAt: serverTimestamp(),
@@ -555,7 +572,7 @@ export async function seedStarterArchive(uid: string): Promise<void> {
       const memId = `seed_mem_${idx + 1}`;
       const photos =
         mem.imageUrls && mem.imageUrls.length > 0 ? mem.imageUrls : [mem.imageUrl];
-      batch.set(doc(db, 'memories', memId), {
+      batch.set(doc(requireFirestore(), 'memories', memId), {
         eventTitle: trimToMax(mem.eventTitle, 140),
         organizingClub: trimToMax(mem.organizingClub, 100),
         eventType: mem.eventType,
@@ -602,9 +619,10 @@ function mapClubLogoDoc(id: string, data: Record<string, unknown>): ClubLogoReco
 }
 
 export async function fetchClubLogos(): Promise<ClubLogoRecord[]> {
+  if (!db) return [];
   const path = 'clubLogos';
   try {
-    const q = query(collection(db, path), limit(100));
+    const q = query(collection(requireFirestore(), path), limit(100));
     const snap = await getDocs(q);
     return snap.docs.map((d) =>
       mapClubLogoDoc(d.id, d.data() as Record<string, unknown>)
@@ -644,7 +662,7 @@ export async function saveClubLogo(
       basePayload.isPreconfigured = Boolean(input.isPreconfigured);
     }
 
-    const ref = doc(db, 'clubLogos', id);
+    const ref = doc(requireFirestore(), 'clubLogos', id);
     if (editingId) {
       const existingSnap = await getDoc(ref);
       if (existingSnap.exists()) {
@@ -671,7 +689,7 @@ export async function saveClubLogo(
 export async function deleteClubLogo(logoId: string): Promise<void> {
   const path = `clubLogos/${logoId}`;
   try {
-    await deleteDoc(doc(db, 'clubLogos', logoId));
+    await deleteDoc(doc(requireFirestore(), 'clubLogos', logoId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

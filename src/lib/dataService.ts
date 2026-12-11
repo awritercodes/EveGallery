@@ -26,6 +26,15 @@ import * as fsService from './firestoreService';
 import * as sandbox from './localSandbox';
 import * as sbService from './supabaseService';
 
+function requireFirebaseAuth() {
+  if (!auth) {
+    throw new Error(
+      'Firebase Authentication is not configured. Configure Supabase or Firebase before signing in.'
+    );
+  }
+  return auth;
+}
+
 export const activeProvider: 'sandbox' | 'supabase' | 'firebase' =
   !import.meta.env.PROD && sandbox.isLocalSandboxActive()
     ? 'sandbox'
@@ -47,6 +56,11 @@ export function subscribeAuth(
 
   if (sbService.isSupabaseConfigured) {
     return sbService.subscribeSupabaseAuth(callback);
+  }
+
+  if (!auth) {
+    callback(null, 'visitor');
+    return () => {};
   }
 
   return onAuthStateChanged(auth, async (nextUser) => {
@@ -91,7 +105,7 @@ export async function signInWithEmail(email: string, password: string): Promise<
     await sbService.signInSupabaseEmail(email, password);
     return;
   }
-  await signInWithEmailAndPassword(auth, email, password);
+  await signInWithEmailAndPassword(requireFirebaseAuth(), email, password);
 }
 
 export async function signUpWithEmail(
@@ -107,7 +121,11 @@ export async function signUpWithEmail(
     await sbService.signUpSupabaseEmail(email, password, displayName);
     return;
   }
-  const cred = await createUserWithEmailAndPassword(auth, email, password);
+  const cred = await createUserWithEmailAndPassword(
+    requireFirebaseAuth(),
+    email,
+    password
+  );
   if (displayName?.trim()) {
     try {
       await updateProfile(cred.user, { displayName: displayName.trim() });
@@ -130,7 +148,7 @@ export async function signInWithGoogle(): Promise<void> {
   if (sbService.isSupabaseConfigured) {
     throw new Error('Google OAuth is not configured for the custom Supabase URL.');
   }
-  await signInWithPopup(auth, googleProvider);
+  await signInWithPopup(requireFirebaseAuth(), googleProvider);
 }
 
 export async function signOutAccount(): Promise<void> {
@@ -142,7 +160,7 @@ export async function signOutAccount(): Promise<void> {
     await sbService.signOutSupabase();
     return;
   }
-  await signOut(auth);
+  await signOut(requireFirebaseAuth());
 }
 
 export async function loadPublicEvents(): Promise<CampusEvent[]> {
